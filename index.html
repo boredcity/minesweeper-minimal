@@ -1,19 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-        <meta name="description" content="Personal website of Georgii Perepechko (aka boredcity), a Web Developer based in London, UK. I love creating apps with Typescript&React or Dart&Flutter.">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <link rel="icon" href="/icons/favicon.ico" sizes="32x32" />
-        <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.webmanifest" />
-        <title>@boredcity###</title>
-        <link rel="stylesheet" href="./index.css" />
-    </head>
-    <body>
-        <pre id="root"></pre>
-        <script type="module" src="./index.mjs"></script>
-    </body>
+<html lang="en" data-theme="day">
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Personal website of Georgii Perepechko (aka @boredcity), an Engineer based in London, UK — interactive 3D Geodesic Minesweeper." />
+    <link rel="icon" href="/icons/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>@boredcity</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./planet.css" />
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div class="bg-watermark" aria-hidden="true">BORED CITY</div>
+    <canvas id="planet-canvas" aria-label="Interactive 3D Geodesic Minesweeper Planet"></canvas>
+
+    <header class="hud-top">
+        <div class="hud-left">
+            <span class="brand-tag" id="brand-handle">@boredcity</span>
+            <span class="stat-pill" id="mine-counter">54 MINES</span>
+        </div>
+
+        <nav class="hud-contact" aria-label="Contact Georgii Perepechko">
+            <span class="author-label">Georgii Perepechko</span>
+            <a class="link-btn" href="https://www.linkedin.com/in/georgii-perepechko/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+            <a class="link-btn" href="mailto:georgiiperepechko@gmail.com">Email ↗</a>
+        </nav>
+    </header>
+
+    <div class="status-toast" id="status-toast" aria-live="polite">362 GEODESIC CELLS · SPIN OR TAP TO PLAY</div>
+
+    <footer class="hud-bottom">
+        <div class="control-tray">
+            <div class="pill-switch" role="group" aria-label="Tap action">
+                <button type="button" class="pill-opt active" data-tool="dig">DIG</button>
+                <button type="button" class="pill-opt" data-tool="flag">FLAG</button>
+            </div>
+            <button type="button" class="tray-btn active" id="solver-btn">SOLVER: TANK</button>
+            <button type="button" class="tray-btn" id="theme-btn">ECLIPSE</button>
+            <button type="button" class="tray-btn" id="reset-btn">NEW</button>
+        </div>
+    </footer>
+
+    <script type="module" src="./planet.mjs"></script>
+</body>
 </html>
