@@ -238,11 +238,10 @@ const PALETTES = {
         hover: new THREE.Color('#f4d29b'),
         neighborHint: new THREE.Color('#e0d1b8'),
         revealed: new THREE.Color('#23272f'),
-        flaggedCap: new THREE.Color('#e69c8c'),
+        flaggedCap: new THREE.Color('#e4d2bc'),
         won: new THREE.Color('#1e785a'),
         lostMine: new THREE.Color('#dc442b'),
         lostOther: new THREE.Color('#703028'),
-        flagBeacon: new THREE.Color('#dc442b'),
         envIntensity: 0.72
     },
     night: {
@@ -252,11 +251,10 @@ const PALETTES = {
         hover: new THREE.Color('#e6b86a'),
         neighborHint: new THREE.Color('#475163'),
         revealed: new THREE.Color('#141820'),
-        flaggedCap: new THREE.Color('#4d3632'),
+        flaggedCap: new THREE.Color('#3b3736'),
         won: new THREE.Color('#279670'),
         lostMine: new THREE.Color('#e84a36'),
         lostOther: new THREE.Color('#4a2020'),
-        flagBeacon: new THREE.Color('#f06449'),
         envIntensity: 0.95
     }
 };
@@ -356,20 +354,73 @@ const mergedTilesMesh = new THREE.Mesh(mergedTileGeo, sharedTileMat);
 mergedTilesMesh.frustumCulled = false;
 planetGroup.add(mergedTilesMesh);
 
-// --- 3B. Instanced 3D Flags (2 Draw Calls Total!) ---
-const flagSpireGeo = new THREE.ConeGeometry(0.11 * CELL_SCALE, 0.36 * CELL_SCALE, 6);
-flagSpireGeo.rotateX(Math.PI / 2);
-flagSpireGeo.translate(0, 0, 0.15 * CELL_SCALE);
+// --- 3B. Instanced 3D Orange Traffic Cones (Square Base + Double White Stripes = 1 Draw Call!) ---
+function buildTrafficConeGeometry(s) {
+    const parts = [];
+    const addColored = (rawGeo, hex) => {
+        const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+        const c = new THREE.Color(hex);
+        const count = g.attributes.position.count;
+        const cols = new Float32Array(count * 3);
+        for (let i = 0; i < count * 3; i += 3) {
+            cols[i] = c.r;
+            cols[i + 1] = c.g;
+            cols[i + 2] = c.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        parts.push(g);
+    };
 
-const flagCollarGeo = new THREE.TorusGeometry(0.085 * CELL_SCALE, 0.018 * CELL_SCALE, 6, 16);
-flagCollarGeo.translate(0, 0, 0.015 * CELL_SCALE);
+    // 1. Flat square weighted base (no circular base!)
+    const base = new THREE.BoxGeometry(0.19 * s, 0.19 * s, 0.026 * s);
+    base.translate(0, 0, 0.013 * s);
+    addColored(base, '#e4520d');
 
-const flagBeaconMat = new THREE.MeshStandardMaterial({
-    color: PALETTES.day.flagBeacon.clone(),
-    roughness: 0.25,
-    metalness: 0.35,
-    emissive: PALETTES.day.flagBeacon.clone(),
-    emissiveIntensity: 0.25
+    // 2. Safety-orange truncated traffic cone body
+    const body = new THREE.CylinderGeometry(0.024 * s, 0.08 * s, 0.275 * s, 12);
+    body.rotateX(Math.PI / 2);
+    body.translate(0, 0, 0.026 * s + 0.1375 * s);
+    addColored(body, '#ff6d1a');
+
+    // 3. Two crisp reflective white collar bands (+0.0035*s outward clearance to prevent z-fighting)
+    const bandTop = new THREE.CylinderGeometry(0.042 * s, 0.0525 * s, 0.052 * s, 12, 1, true);
+    bandTop.rotateX(Math.PI / 2);
+    bandTop.translate(0, 0, 0.205 * s);
+    addColored(bandTop, '#ffffff');
+
+    const bandBot = new THREE.CylinderGeometry(0.0615 * s, 0.0705 * s, 0.044 * s, 12, 1, true);
+    bandBot.rotateX(Math.PI / 2);
+    bandBot.translate(0, 0, 0.112 * s);
+    addColored(bandBot, '#ffffff');
+
+    let totalVerts = 0;
+    for (const g of parts) totalVerts += g.attributes.position.count;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 3);
+    let off = 0;
+    for (const g of parts) {
+        const p = g.attributes.position.array;
+        pos.set(p, off);
+        norm.set(g.attributes.normal.array, off);
+        col.set(g.attributes.color.array, off);
+        off += p.length;
+        g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return merged;
+}
+
+const trafficConeGeo = buildTrafficConeGeometry(CELL_SCALE);
+const trafficConeMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.32,
+    metalness: 0.08,
+    envMapIntensity: 0.85
 });
 const ironMat = new THREE.MeshStandardMaterial({
     color: '#1d1f26',
@@ -378,13 +429,10 @@ const ironMat = new THREE.MeshStandardMaterial({
     envMapIntensity: 1.1
 });
 
-const flagSpireInst = new THREE.InstancedMesh(flagSpireGeo, flagBeaconMat, TILE_COUNT);
-const flagCollarInst = new THREE.InstancedMesh(flagCollarGeo, ironMat, TILE_COUNT);
-flagSpireInst.count = 0;
-flagCollarInst.count = 0;
-flagSpireInst.frustumCulled = false;
-flagCollarInst.frustumCulled = false;
-planetGroup.add(flagSpireInst, flagCollarInst);
+const flagConeInst = new THREE.InstancedMesh(trafficConeGeo, trafficConeMat, TILE_COUNT);
+flagConeInst.count = 0;
+flagConeInst.frustumCulled = false;
+planetGroup.add(flagConeInst);
 
 // --- 3C. Instanced Sculpted 3D Naval Spiked Mines (0 Draw Calls During Play, 4 on Detonation!) ---
 const mineBodyGeo = new THREE.SphereGeometry(0.115 * CELL_SCALE, 12, 10);
@@ -501,8 +549,6 @@ function refreshAllVisuals() {
     coreMat.color.copy(pal.core);
     orbitRingMat.color.copy(pal.ring);
     sharedTileMat.envMapIntensity = pal.envIntensity;
-    flagBeaconMat.color.copy(pal.flagBeacon);
-    flagBeaconMat.emissive.copy(pal.flagBeacon);
     updateMineCounter();
 
     const hoverNeighbors = hoveredId >= 0 ? tileStates[hoveredId].neighbors : null;
@@ -856,16 +902,13 @@ function animate() {
             anyColMoved = true;
         }
 
-        // Instanced 3D Flags
+        // Instanced 3D Orange Traffic Cones (firmly planted on square base — no spinning!)
         tile.flagScale += (tile.targetFlagScale - tile.flagScale) * 0.22;
         if (tile.flagScale > 0.015) {
             tmpPos.copy(tile.normal).multiplyScalar(PLANET_RADIUS + tile.elev + FLAG_Z_OFF);
-            tmpSpin.setFromAxisAngle(Z_AXIS, t * 1.4 + i * 0.2);
-            tmpQuat.copy(tile.quat).multiply(tmpSpin);
             tmpScale.setScalar(tile.flagScale);
-            tmpMat.compose(tmpPos, tmpQuat, tmpScale);
-            flagSpireInst.setMatrixAt(flagCount, tmpMat);
-            flagCollarInst.setMatrixAt(flagCount, tmpMat);
+            tmpMat.compose(tmpPos, tile.quat, tmpScale);
+            flagConeInst.setMatrixAt(flagCount, tmpMat);
             flagCount++;
         }
 
@@ -902,12 +945,10 @@ function animate() {
     if (anyPosMoved) tilePosAttr.needsUpdate = true;
     if (anyColMoved) tileColAttr.needsUpdate = true;
 
-    // Update flag instances
-    flagSpireInst.count = flagCount;
-    flagCollarInst.count = flagCount;
+    // Update traffic cone flag instances
+    flagConeInst.count = flagCount;
     if (flagCount > 0) {
-        flagSpireInst.instanceMatrix.needsUpdate = true;
-        flagCollarInst.instanceMatrix.needsUpdate = true;
+        flagConeInst.instanceMatrix.needsUpdate = true;
     }
 
     // Update mine instances
