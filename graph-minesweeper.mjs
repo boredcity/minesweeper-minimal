@@ -1,33 +1,4 @@
 // Generalized Graph Minesweeper Engine + Deterministic CSP & Exact Frontier Probability Solver
-// Works identically on spherical geodesic hex/pentagon meshes AND 2D/3D grids.
-
-export const CONTACT = {
-    name: 'Georgii Perepechko',
-    handle: '@boredcity',
-    linkedin: 'https://www.linkedin.com/in/georgii-perepechko/',
-    email: 'georgiiperepechko@gmail.com'
-};
-
-export function buildGridAdjacency(rows, cols) {
-    const n = rows * cols;
-    const adj = Array.from({ length: n }, () => []);
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            const id = r * cols + c;
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    if (dr === 0 && dc === 0) continue;
-                    const nr = r + dr;
-                    const nc = c + dc;
-                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
-                        adj[id].push(nr * cols + nc);
-                    }
-                }
-            }
-        }
-    }
-    return adj;
-}
 
 export class GraphMinesweeper {
     constructor(adjacency, mineCount) {
@@ -46,7 +17,6 @@ export class GraphMinesweeper {
         this.flaggedCount = 0;
         this.started = false;
         this.status = 'idle'; // 'idle' | 'playing' | 'won' | 'lost'
-        this.moves = 0;
         this.hitMineId = -1;
     }
 
@@ -84,7 +54,6 @@ export class GraphMinesweeper {
         if (this.revealed[id] || this.flagged[id]) return { changed: [], status: this.status, hitMine: false };
 
         if (!this.started) this.placeMines(id);
-        this.moves++;
 
         if (this.isMine[id]) {
             this.revealed[id] = 1;
@@ -151,6 +120,9 @@ export class GraphMinesweeper {
         if (id < 0 || id >= this.size || !this.revealed[id]) {
             return { changed: [], status: this.status, hitMine: false };
         }
+        if (this.status === 'won' || this.status === 'lost') {
+            return { changed: [], status: this.status, hitMine: false };
+        }
         const clue = this.clues[id];
         if (clue <= 0) return { changed: [], status: this.status, hitMine: false };
         let f = 0;
@@ -175,53 +147,113 @@ export class GraphMinesweeper {
 }
 
 /**
- * Honest non-cheating deterministic + subset CSP + exact frontier Tank solver.
- * Inspects ONLY revealed clues and current flags.
+ * Non-cheating deterministic + subset CSP + exact frontier Tank solver.
+ * Short-circuits immediately when fast single-clue local deductions exist.
  */
-export function analyzeGraph(game) {
-    const certainMines = new Map(); // id -> { id, source, method }
-    const certainSafe = new Map();
-    const cspMines = new Map();
-    const cspSafe = new Map();
+export function chooseSolverAction(game) {
+    if (game.status === 'won' || game.status === 'lost') return null;
+
+    const hidden = [];
+    const flaggedCells = [];
+    for (let i = 0; i < game.size; i++) {
+        if (game.flagged[i]) flaggedCells.push(i);
+        else if (!game.revealed[i]) hidden.push(i);
+    }
+
+    if (!game.started) {
+        if (hidden.length > 0) {
+            return { type: 'reveal', id: hidden[Math.floor(hidden.length / 2)] };
+        }
+        return flaggedCells.length > 0
+            ? { type: 'unflag', id: flaggedCells[Math.floor(flaggedCells.length / 2)] }
+            : null;
+    }
+
+    // 1. Fast pass: complete single-clue scan so proven over-flagged contradictions (rem < 0)
+    //    always take priority over deductions that might rely on a wrong user flag.
     const constraints = [];
     const frontier = new Set();
+    const lockedFlags = new Set();
+    const clueAdjacentFlags = new Set();
+    let overFlaggedCandidates = null;
+    let firstReveal = -1;
+    let firstFlag = -1;
+
+    const pickUnflagCandidate = candidates => {
+        const unlocked = candidates.filter(id => !lockedFlags.has(id));
+        const pool = unlocked.length > 0 ? unlocked : candidates;
+        return pool[Math.floor(Math.random() * pool.length)];
+    };
 
     for (let i = 0; i < game.size; i++) {
         if (!game.revealed[i]) continue;
         const clue = game.clues[i];
-        if (clue <= 0) continue;
+        if (clue < 0) continue;
 
-        let flagged = 0;
+        const flaggedNbrs = [];
         const unknown = [];
         for (const nb of game.adj[i]) {
-            if (game.flagged[nb]) flagged++;
-            else if (!game.revealed[nb]) unknown.push(nb);
+            if (game.flagged[nb]) {
+                flaggedNbrs.push(nb);
+                clueAdjacentFlags.add(nb);
+            } else if (!game.revealed[nb]) {
+                unknown.push(nb);
+            }
         }
-        if (unknown.length === 0) continue;
 
-        const rem = clue - flagged;
+        const rem = clue - flaggedNbrs.length;
+        if (rem < 0) {
+            if (!overFlaggedCandidates) overFlaggedCandidates = flaggedNbrs;
+            continue;
+        }
+        if (unknown.length === 0) {
+            // Every neighbor is revealed or flagged and count matches clue -> these flags are forced
+            if (rem === 0) {
+                for (const nb of flaggedNbrs) lockedFlags.add(nb);
+            }
+            continue;
+        }
+
+        if (rem === unknown.length && rem > 0) {
+            // All flagged + unknown neighbors must be mines -> existing flags here are forced
+            for (const nb of flaggedNbrs) lockedFlags.add(nb);
+            if (firstFlag < 0) firstFlag = unknown[0];
+            continue;
+        }
         if (rem === 0) {
-            for (const u of unknown) {
-                if (!certainSafe.has(u)) certainSafe.set(u, { id: u, source: i, method: 'LOCAL' });
-            }
-        } else if (rem === unknown.length && rem > 0) {
-            for (const u of unknown) {
-                if (!certainMines.has(u)) certainMines.set(u, { id: u, source: i, method: 'LOCAL' });
-            }
-        } else if (rem > 0) {
+            if (firstReveal < 0) firstReveal = unknown[0];
+            continue;
+        }
+        if (rem > 0) {
             const set = new Set(unknown);
             for (const u of set) frontier.add(u);
-            constraints.push({ source: i, rem, cells: set });
+            constraints.push({ rem, cells: set, clueId: i });
         }
     }
 
-    // Coupled Subset CSP (A ⊂ B)
+    // Priority 1: honest contradiction recovery before trusting any deduction near wrong flags
+    if (overFlaggedCandidates) {
+        return { type: 'unflag', id: pickUnflagCandidate(overFlaggedCandidates) };
+    }
+    // Priority 2 & 3: fast local single-clue deductions (short-circuits before CSP / Tank)
+    if (firstReveal >= 0) return { type: 'reveal', id: firstReveal };
+    if (firstFlag >= 0) return { type: 'flag', id: firstFlag };
+
+    // If all non-revealed tiles are flagged while still playing, at least one flag is wrong;
+    // prefer an interior flag (not touching any revealed clue) to avoid re-flagging loops.
+    if (hidden.length === 0) {
+        if (flaggedCells.length === 0) return null;
+        const interiorFlags = flaggedCells.filter(id => !clueAdjacentFlags.has(id));
+        return { type: 'unflag', id: pickUnflagCandidate(interiorFlags.length > 0 ? interiorFlags : flaggedCells) };
+    }
+
+    // 2. Coupled Subset CSP (A ⊆ B) + large-frontier contradiction detection
     for (let i = 0; i < constraints.length; i++) {
         const A = constraints[i];
         for (let j = 0; j < constraints.length; j++) {
             if (i === j) continue;
             const B = constraints[j];
-            if (A.cells.size >= B.cells.size) continue;
+            if (A.cells.size > B.cells.size) continue;
             let subset = true;
             for (const k of A.cells) {
                 if (!B.cells.has(k)) { subset = false; break; }
@@ -233,29 +265,25 @@ export function analyzeGraph(game) {
                 if (!A.cells.has(k)) diff.push(k);
             }
             const dMines = B.rem - A.rem;
-            if (dMines === 0) {
-                for (const d of diff) {
-                    if (!certainSafe.has(d) && !cspSafe.has(d)) {
-                        cspSafe.set(d, { id: d, source: B.source, method: 'CSP' });
-                    }
+            if (dMines < 0 || dMines > diff.length) {
+                const suspectClue = dMines < 0 ? B.clueId : A.clueId;
+                const suspectFlags = game.adj[suspectClue].filter(nb => game.flagged[nb]);
+                if (suspectFlags.length > 0) {
+                    return { type: 'unflag', id: pickUnflagCandidate(suspectFlags) };
                 }
-            } else if (dMines === diff.length) {
-                for (const d of diff) {
-                    if (!certainMines.has(d) && !cspMines.has(d)) {
-                        cspMines.set(d, { id: d, source: B.source, method: 'CSP' });
-                    }
-                }
+                continue;
+            }
+            if (dMines === 0 && diff.length > 0) {
+                return { type: 'reveal', id: diff[0] };
+            }
+            if (dMines === diff.length && diff.length > 0) {
+                return { type: 'flag', id: diff[0] };
             }
         }
     }
 
-    // Exact Frontier Probability Enumeration (Tank algorithm) per connected component
+    // 3. Exact Frontier Probability Enumeration (Tank algorithm) per connected component
     const probs = new Float32Array(game.size).fill(-1);
-    for (const k of certainMines.keys()) probs[k] = 1;
-    for (const k of cspMines.keys()) probs[k] = 1;
-    for (const k of certainSafe.keys()) probs[k] = 0;
-    for (const k of cspSafe.keys()) probs[k] = 0;
-
     const cellToCon = new Map();
     constraints.forEach((c, idx) => {
         for (const k of c.cells) {
@@ -288,7 +316,7 @@ export function analyzeGraph(game) {
         }
 
         const compCons = Array.from(compConIdx).map(idx => constraints[idx]);
-        if (compCells.length <= 13) {
+        if (compCells.length <= 14) {
             const idxMap = new Map(compCells.map((id, idx) => [id, idx]));
             const fastCons = compCons.map(c => ({
                 indices: Array.from(c.cells).map(id => idxMap.get(id)),
@@ -313,7 +341,6 @@ export function analyzeGraph(game) {
             };
 
             const bt = pos => {
-                if (sols >= 4096) return;
                 if (pos === compCells.length) {
                     sols++;
                     for (let i = 0; i < compCells.length; i++) {
@@ -321,9 +348,7 @@ export function analyzeGraph(game) {
                     }
                     return;
                 }
-                const fixed = probs[compCells[pos]];
-                const opts = fixed === 0 ? [0] : fixed === 1 ? [1] : [0, 1];
-                for (const val of opts) {
+                for (let val = 0; val <= 1; val++) {
                     assign[pos] = val;
                     if (consistent()) bt(pos + 1);
                 }
@@ -336,18 +361,27 @@ export function analyzeGraph(game) {
                 for (let i = 0; i < compCells.length; i++) {
                     const id = compCells[i];
                     const p = hits[i] / sols;
-                    if (probs[id] < 0) probs[id] = p;
-                    if (p === 0 && !certainSafe.has(id) && !cspSafe.has(id)) {
-                        cspSafe.set(id, { id, source: compCons[0].source, method: 'TANK' });
-                    } else if (p === 1 && !certainMines.has(id) && !cspMines.has(id)) {
-                        cspMines.set(id, { id, source: compCons[0].source, method: 'TANK' });
-                    }
+                    probs[id] = p;
+                    if (p === 0) return { type: 'reveal', id };
+                    if (p === 1) return { type: 'flag', id };
                 }
                 continue;
             }
+
+            // Tank proved this component's constraints are mutually inconsistent due to a wrong flag
+            const compFlagCandidates = [];
+            for (const c of compCons) {
+                for (const nb of game.adj[c.clueId]) {
+                    if (game.flagged[nb] && !compFlagCandidates.includes(nb)) {
+                        compFlagCandidates.push(nb);
+                    }
+                }
+            }
+            if (compFlagCandidates.length > 0) {
+                return { type: 'unflag', id: pickUnflagCandidate(compFlagCandidates) };
+            }
         }
 
-        // Fast fallback for large components
         const sum = new Map();
         const cnt = new Map();
         for (const c of compCons) {
@@ -358,87 +392,33 @@ export function analyzeGraph(game) {
             }
         }
         for (const id of compCells) {
-            if (probs[id] < 0) probs[id] = sum.get(id) / cnt.get(id);
+            probs[id] = sum.get(id) / cnt.get(id);
         }
     }
 
-    // Baseline density for non-frontier unrevealed cells
-    let hiddenCount = 0;
-    for (let i = 0; i < game.size; i++) {
-        if (!game.revealed[i] && !game.flagged[i]) hiddenCount++;
+    // Estimate interior density excluding frontier expected mines
+    let frontierExpectedMines = 0;
+    for (const id of frontier) {
+        if (probs[id] >= 0) frontierExpectedMines += probs[id];
     }
+    const interiorCount = hidden.length - frontier.size;
     const remMines = Math.max(0, game.mineCount - game.flaggedCount);
-    const baseProb = hiddenCount > 0 ? Math.min(1, remMines / hiddenCount) : 0;
+    const interiorMines = Math.max(0, remMines - frontierExpectedMines);
+    const baseProb = interiorCount > 0 ? Math.min(1, interiorMines / interiorCount) : 1;
 
-    let bestGuess = null;
-    for (let i = 0; i < game.size; i++) {
-        if (game.revealed[i] || game.flagged[i]) {
-            probs[i] = game.flagged[i] ? 1 : 0;
-            continue;
+    let bestId = hidden[0];
+    let bestProb = 2;
+    let bestOnFrontier = false;
+
+    for (const id of hidden) {
+        const p = probs[id] >= 0 ? probs[id] : baseProb;
+        const onF = frontier.has(id);
+        if (p < bestProb - 0.005 || (Math.abs(p - bestProb) <= 0.005 && onF && !bestOnFrontier)) {
+            bestProb = p;
+            bestId = id;
+            bestOnFrontier = onF;
         }
-        if (probs[i] < 0) probs[i] = baseProb;
-        const p = probs[i];
-        const onF = frontier.has(i);
-        if (!bestGuess || p < bestGuess.prob - 0.005 || (Math.abs(p - bestGuess.prob) <= 0.005 && onF && !bestGuess.onF)) {
-            bestGuess = { id: i, prob: p, onF };
-        }
     }
 
-    return {
-        certainMines: Array.from(certainMines.values()),
-        certainSafe: Array.from(certainSafe.values()),
-        cspMines: Array.from(cspMines.values()),
-        cspSafe: Array.from(cspSafe.values()),
-        probs,
-        bestGuess,
-        baseProb
-    };
-}
-
-/**
- * Pick one next move using a selected deterministic/probabilistic policy:
- * 'tank' (local + subset CSP + exact Tank probability), 'local' (single-clue only), 'random'
- */
-export function chooseSolverAction(game, strategy = 'tank') {
-    if (game.status === 'won' || game.status === 'lost') return null;
-
-    const hidden = [];
-    for (let i = 0; i < game.size; i++) {
-        if (!game.revealed[i] && !game.flagged[i]) hidden.push(i);
-    }
-    if (hidden.length === 0) return null;
-
-    if (!game.started) {
-        const pick = hidden[Math.floor(hidden.length / 2)];
-        return { type: 'reveal', id: pick, source: -1, method: 'OPEN', prob: 0 };
-    }
-
-    if (strategy === 'random') {
-        const pick = hidden[Math.floor(Math.random() * hidden.length)];
-        return { type: 'reveal', id: pick, source: -1, method: 'RANDOM', prob: 0.25 };
-    }
-
-    const a = analyzeGraph(game);
-    if (strategy === 'local') {
-        if (a.certainMines[0]) return { type: 'flag', ...a.certainMines[0], prob: 1 };
-        if (a.certainSafe[0]) return { type: 'reveal', ...a.certainSafe[0], prob: 0 };
-        const pick = hidden[Math.floor(Math.random() * hidden.length)];
-        return { type: 'reveal', id: pick, source: -1, method: 'GUESS', prob: a.probs[pick] };
-    }
-
-    // Full 'tank' strategy: local -> subset CSP -> exact Tank probability
-    const m = a.certainMines[0] || a.cspMines[0];
-    if (m) return { type: 'flag', ...m, prob: 1 };
-    const s = a.certainSafe[0] || a.cspSafe[0];
-    if (s) return { type: 'reveal', ...s, prob: 0 };
-    if (a.bestGuess) {
-        return {
-            type: 'reveal',
-            id: a.bestGuess.id,
-            source: -1,
-            method: 'PROB',
-            prob: a.bestGuess.prob
-        };
-    }
-    return null;
+    return { type: 'reveal', id: bestId };
 }

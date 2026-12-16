@@ -1,5 +1,5 @@
 {
-    "name": "@boredcity###",
+    "name": "@boredcity",
     "short_name": "boredcity",
     "icons": [
         {
@@ -13,7 +13,7 @@
             "sizes": "512x512"
         }
     ],
-    "theme_color": "#ffffff",
-    "background_color": "#ffffff",
+    "theme_color": "#f3efe7",
+    "background_color": "#f3efe7",
     "display": "standalone"
 }

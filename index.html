@@ -2,18 +2,21 @@
 <html lang="en" data-theme="day">
 <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Personal website of Georgii Perepechko (aka @boredcity), an Engineer based in London, UK — interactive 3D Geodesic Minesweeper." />
-    <link rel="icon" href="/icons/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Personal website of Georgii Perepechko (@boredcity), an Engineer based in London, UK — interactive 3D Geodesic Minesweeper." />
+    <link rel="icon" href="./icons/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <title>@boredcity</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="./planet.css" />
+    <script>
+        document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
+    </script>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/jetbrains-mono-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./planet.css?v=13" />
     <script type="importmap">
     {
         "imports": {
@@ -22,38 +25,89 @@
         }
     }
     </script>
+    <link rel="modulepreload" href="./planet.mjs?v=22" />
+    <link rel="modulepreload" href="./graph-minesweeper.mjs?v=5" />
+    <link rel="modulepreload" href="./string-change-animation.mjs?v=3" />
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin />
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.core.js" crossorigin />
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" crossorigin />
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js" crossorigin />
 </head>
 <body>
-    <div class="bg-watermark" aria-hidden="true">BORED CITY</div>
-    <canvas id="planet-canvas" aria-label="Interactive 3D Geodesic Minesweeper Planet"></canvas>
-
     <header class="hud-top">
         <div class="hud-left">
-            <span class="brand-tag" id="brand-handle">@boredcity</span>
-            <span class="stat-pill" id="mine-counter">54 MINES</span>
+            <span class="brand-tag"><span class="sr-only">@boredcity</span><span id="brand-handle" aria-hidden="true">@boredcity</span></span>
+            <span class="mine-readout" id="mine-counter">54 MINES</span>
         </div>
 
-        <nav class="hud-contact" aria-label="Contact Georgii Perepechko">
-            <span class="author-label">Georgii Perepechko</span>
-            <a class="link-btn" href="https://www.linkedin.com/in/georgii-perepechko/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
-            <a class="link-btn" href="mailto:georgiiperepechko@gmail.com">Email ↗</a>
-        </nav>
+        <div class="hud-right">
+            <h1 class="author-label">Georgii Perepechko</h1>
+            <nav class="hud-contact" aria-label="Contact Georgii Perepechko">
+                <a class="link-btn" href="https://www.linkedin.com/in/georgii-perepechko/" target="_blank" rel="noopener noreferrer">
+                    LinkedIn <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
+                </a>
+                <a class="link-btn" href="mailto:georgiiperepechko@gmail.com">
+                    Email <span aria-hidden="true">↗</span>
+                </a>
+            </nav>
+        </div>
     </header>
 
-    <div class="status-toast" id="status-toast" aria-live="polite">362 GEODESIC CELLS · SPIN OR TAP TO PLAY</div>
+    <main class="stage">
+        <canvas
+            id="planet-canvas"
+            role="application"
+            tabindex="0"
+            aria-label="Interactive 3D Geodesic Minesweeper Planet. Drag or use arrow keys to orbit, Space to toggle Auto-solver, R for a new game."
+        ></canvas>
+        <div class="webgl-fallback" id="webgl-fallback" role="alert" hidden>
+            <p>Unable to initialize 3D WebGL scene.</p>
+        </div>
+    </main>
+
+    <div class="sr-only" id="sr-status" role="status" aria-live="polite"></div>
 
     <footer class="hud-bottom">
         <div class="control-tray">
-            <div class="pill-switch" role="group" aria-label="Tap action">
-                <button type="button" class="pill-opt active" data-tool="dig">DIG</button>
-                <button type="button" class="pill-opt" data-tool="flag">FLAG</button>
-            </div>
-            <button type="button" class="tray-btn active" id="solver-btn">SOLVER: TANK</button>
-            <button type="button" class="tray-btn" id="theme-btn">ECLIPSE</button>
-            <button type="button" class="tray-btn" id="reset-btn">NEW</button>
+            <button type="button" class="tray-btn solver-btn" id="solver-btn" aria-label="MANUAL — switch to auto-solver">
+                <span class="solver-indicator" aria-hidden="true">
+                    <svg class="idle-ring" viewBox="0 0 16 16">
+                        <circle class="idle-track" cx="8" cy="8" r="6" />
+                        <circle class="idle-fill" id="idle-fill" cx="8" cy="8" r="6" />
+                    </svg>
+                    <span class="auto-dot"></span>
+                </span>
+                <span id="solver-label">MANUAL</span>
+            </button>
+            <button type="button" class="tray-btn icon-btn" id="reset-btn" aria-label="New game" title="New game">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                </svg>
+            </button>
+            <button type="button" class="tray-btn icon-btn" id="theme-btn" aria-label="Toggle color theme" title="Toggle color theme">
+                <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+                <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+            </button>
         </div>
     </footer>
 
-    <script type="module" src="./planet.mjs?v=2"></script>
+    <script type="module">
+        import('./planet.mjs?v=22').catch(() => {
+            document.getElementById('planet-canvas').hidden = true;
+            document.getElementById('mine-counter').hidden = true;
+            document.querySelector('.control-tray')?.setAttribute('hidden', '');
+            const fb = document.getElementById('webgl-fallback');
+            if (fb.hidden) {
+                fb.querySelector('p').textContent = 'Unable to load 3D scene.';
+                fb.hidden = false;
+            }
+        });
+    </script>
 </body>
 </html>
