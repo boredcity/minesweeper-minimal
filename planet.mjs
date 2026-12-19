@@ -1,6 +1,6 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as THREE from './vendor/three/three.module.min.js';
+import { OrbitControls } from './vendor/three/OrbitControls.js';
+import { RoomEnvironment } from './vendor/three/RoomEnvironment.js';
 import { animateStringChange } from './string-change-animation.mjs?v=3';
 import { GraphMinesweeper, chooseSolverAction } from './graph-minesweeper.mjs?v=5';
 
@@ -265,11 +265,16 @@ let renderer;
 try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 } catch {
-    canvas.hidden = true;
-    mineCounterEl.hidden = true;
-    fallbackEl.hidden = false;
-    document.querySelector('.control-tray')?.setAttribute('hidden', '');
-    throw new Error('WebGL unavailable');
+    try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
+    } catch (err) {
+        console.error('WebGL initialization failed:', err);
+        canvas.hidden = true;
+        mineCounterEl.hidden = true;
+        fallbackEl.hidden = false;
+        document.querySelector('.control-tray')?.setAttribute('hidden', '');
+        throw new Error('WebGL unavailable');
+    }
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < MOBILE_BP ? 1.75 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -278,14 +283,25 @@ renderer.toneMappingExposure = 1.04;
 
 const scene = new THREE.Scene();
 let envRT = null;
+let fallbackHemi = null;
 function rebuildEnvironment() {
-    if (envRT) envRT.dispose();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envScene = new RoomEnvironment();
-    envRT = pmrem.fromScene(envScene, 0.04);
-    scene.environment = envRT.texture;
-    envScene.dispose();
-    pmrem.dispose();
+    try {
+        if (envRT) { envRT.dispose(); envRT = null; }
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new RoomEnvironment();
+        envRT = pmrem.fromScene(envScene, 0.04);
+        scene.environment = envRT.texture;
+        envScene.dispose();
+        pmrem.dispose();
+        if (fallbackHemi) { scene.remove(fallbackHemi); fallbackHemi = null; }
+    } catch (err) {
+        console.warn('IBL unavailable, using direct lighting fallback:', err);
+        scene.environment = null;
+        if (!fallbackHemi) {
+            fallbackHemi = new THREE.HemisphereLight('#fff9ef', '#3a455a', 0.9);
+            scene.add(fallbackHemi);
+        }
+    }
 }
 rebuildEnvironment();
 
@@ -1398,7 +1414,7 @@ themeBtn.addEventListener('click', () => {
     announce(theme === 'night' ? 'Dark theme enabled' : 'Light theme enabled');
 });
 
-prefersDarkQuery.addEventListener('change', evt => {
+prefersDarkQuery.addEventListener?.('change', evt => {
     if (userOverrodeTheme) return;
     theme = evt.matches ? 'night' : 'day';
     document.documentElement.dataset.theme = theme;
@@ -1406,7 +1422,7 @@ prefersDarkQuery.addEventListener('change', evt => {
     refreshAllVisuals();
 });
 
-reduceMotionQuery.addEventListener('change', evt => {
+reduceMotionQuery.addEventListener?.('change', evt => {
     reduceMotion = evt.matches;
     controls.enableDamping = !reduceMotion;
     if (reduceMotion && cancelHandleAnim) {

@@ -13,25 +13,15 @@
     <script>
         document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
     </script>
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./fonts/jetbrains-mono-var.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./planet.css?v=13" />
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-        }
-    }
-    </script>
-    <link rel="modulepreload" href="./planet.mjs?v=22" />
+    <link rel="modulepreload" href="./planet.mjs?v=23" />
+    <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
+    <link rel="modulepreload" href="./vendor/three/OrbitControls.js" />
+    <link rel="modulepreload" href="./vendor/three/RoomEnvironment.js" />
     <link rel="modulepreload" href="./graph-minesweeper.mjs?v=5" />
     <link rel="modulepreload" href="./string-change-animation.mjs?v=3" />
-    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin />
-    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.core.js" crossorigin />
-    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js" crossorigin />
-    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js" crossorigin />
 </head>
 <body>
     <header class="hud-top">
@@ -98,7 +88,8 @@
     </footer>
 
     <script type="module">
-        import('./planet.mjs?v=22').catch(() => {
+        import('./planet.mjs?v=23').catch(err => {
+            console.error('Failed to load 3D scene:', err);
             document.getElementById('planet-canvas').hidden = true;
             document.getElementById('mine-counter').hidden = true;
             document.querySelector('.control-tray')?.setAttribute('hidden', '');
