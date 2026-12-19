@@ -119,9 +119,115 @@ html, body {
     inset: 0;
     display: grid;
     place-items: center;
-    padding: 24px;
-    font-size: 0.875rem;
+    padding: 76px 20px 48px;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.fb-card {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    padding: 44px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.fb-enso {
+    position: absolute;
+    width: min(82vw, 400px);
+    height: min(82vw, 400px);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-14deg);
+    pointer-events: none;
+    color: var(--ink);
+    opacity: 0.14;
+    z-index: -1;
+}
+
+html[data-theme="night"] .fb-enso { opacity: 0.18; }
+
+.fb-kicker {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
     color: var(--ink-soft);
+    margin: 0 0 12px;
+}
+
+.fb-name {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(2.4rem, 7vw, 3.6rem);
+    line-height: 1.04;
+    margin: 0 0 12px;
+    color: var(--ink);
+}
+
+.fb-bio {
+    font-size: 0.84rem;
+    line-height: 1.65;
+    color: var(--ink-soft);
+    max-width: 38ch;
+    margin: 0 0 22px;
+}
+
+.fb-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 22px;
+}
+
+.fb-divider {
+    width: 36px;
+    height: 1px;
+    background: var(--border);
+    margin: 4px 0 20px;
+}
+
+.fb-note {
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 8px;
+    line-height: 1.5;
+    margin: 0;
+}
+
+.fb-retry-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fb-retry {
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    padding: 0 0 1px;
+    cursor: pointer;
+    transition: border-color 150ms ease, color 150ms ease;
+}
+
+.fb-retry:focus { outline: none; }
+.fb-retry:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
+
+@media (hover: hover) and (pointer: fine) {
+    .fb-retry:hover { border-color: var(--ink); }
 }
 
 /* Top Editorial HUD */

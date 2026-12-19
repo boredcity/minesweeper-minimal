@@ -269,10 +269,14 @@ try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
     } catch (err) {
         console.error('WebGL initialization failed:', err);
+        document.documentElement.dataset.fallback = 'webgl';
         canvas.hidden = true;
         mineCounterEl.hidden = true;
-        fallbackEl.hidden = false;
+        document.querySelector('.hud-right')?.setAttribute('hidden', '');
         document.querySelector('.control-tray')?.setAttribute('hidden', '');
+        const reason = document.getElementById('fallback-reason');
+        if (reason) reason.textContent = 'Interactive 3D Minesweeper requires WebGL';
+        fallbackEl.hidden = false;
         throw new Error('WebGL unavailable');
     }
 }

@@ -15,13 +15,32 @@
     </script>
     <link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./fonts/jetbrains-mono-var.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./planet.css?v=13" />
-    <link rel="modulepreload" href="./planet.mjs?v=23" />
+    <link rel="stylesheet" href="./planet.css?v=14" />
+    <link rel="modulepreload" href="./planet.mjs?v=24" />
     <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/three/OrbitControls.js" />
     <link rel="modulepreload" href="./vendor/three/RoomEnvironment.js" />
     <link rel="modulepreload" href="./graph-minesweeper.mjs?v=5" />
     <link rel="modulepreload" href="./string-change-animation.mjs?v=3" />
+    <noscript>
+        <style>
+            #planet-canvas, #mine-counter, .hud-right, .control-tray, .fb-retry-wrap { display: none !important; }
+            #webgl-fallback { display: grid !important; }
+            @media (prefers-color-scheme: dark) {
+                html {
+                    color-scheme: dark;
+                    --bg-rad: radial-gradient(circle at 50% 48%, #161b24 0%, #0d1016 66%, #07090d 100%);
+                    --ink: #f1ede4;
+                    --ink-soft: rgba(241, 237, 228, 0.74);
+                    --surface: rgba(20, 24, 32, 0.78);
+                    --surface-strong: rgba(24, 29, 39, 0.92);
+                    --border: rgba(241, 237, 228, 0.28);
+                    --focus: #e6a855;
+                }
+                .fb-enso { opacity: 0.18; }
+            }
+        </style>
+    </noscript>
 </head>
 <body>
     <header class="hud-top">
@@ -50,8 +69,33 @@
             tabindex="0"
             aria-label="Interactive 3D Geodesic Minesweeper Planet. Drag or use arrow keys to orbit, Space to toggle Auto-solver, R for a new game."
         ></canvas>
-        <div class="webgl-fallback" id="webgl-fallback" role="alert" hidden>
-            <p>Unable to initialize 3D WebGL scene.</p>
+        <div class="webgl-fallback" id="webgl-fallback" role="region" aria-label="About Georgii Perepechko" hidden>
+            <section class="fb-card">
+                <svg class="fb-enso" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+                    <path d="M 156 54 A 74 74 0 1 1 138 38" stroke="currentColor" stroke-width="11" stroke-linecap="round" opacity="0.9" />
+                    <path d="M 162 62 A 78 78 0 1 1 142 32" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="180 14 42 8 90 12" opacity="0.65" />
+                    <path d="M 148 48 A 69 69 0 1 1 124 36" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="120 18 65 10" opacity="0.5" />
+                </svg>
+                <p class="fb-kicker">@boredcity · London, UK</p>
+                <h1 class="fb-name">Georgii Perepechko</h1>
+                <p class="fb-bio">Software engineer building interactive web systems, developer tools, and AI-assisted workflows.</p>
+                <nav class="fb-actions" aria-label="Contact Georgii Perepechko">
+                    <a class="link-btn" href="https://www.linkedin.com/in/georgii-perepechko/" target="_blank" rel="noopener noreferrer">
+                        LinkedIn <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
+                    </a>
+                    <a class="link-btn" href="mailto:georgiiperepechko@gmail.com">
+                        georgiiperepechko@gmail.com <span aria-hidden="true">↗</span>
+                    </a>
+                </nav>
+                <div class="fb-divider" aria-hidden="true"></div>
+                <p class="fb-note">
+                    <span id="fallback-reason">Interactive 3D Minesweeper unavailable in this browser</span>
+                    <span class="fb-retry-wrap">
+                        <span aria-hidden="true">·</span>
+                        <button type="button" class="fb-retry" id="fallback-retry">Retry</button>
+                    </span>
+                </p>
+            </section>
         </div>
     </main>
 
@@ -88,14 +132,18 @@
     </footer>
 
     <script type="module">
-        import('./planet.mjs?v=23').catch(err => {
+        document.getElementById('fallback-retry')?.addEventListener('click', () => location.reload());
+        import('./planet.mjs?v=24').catch(err => {
             console.error('Failed to load 3D scene:', err);
-            document.getElementById('planet-canvas').hidden = true;
-            document.getElementById('mine-counter').hidden = true;
-            document.querySelector('.control-tray')?.setAttribute('hidden', '');
             const fb = document.getElementById('webgl-fallback');
             if (fb.hidden) {
-                fb.querySelector('p').textContent = 'Unable to load 3D scene.';
+                document.documentElement.dataset.fallback = 'load';
+                document.getElementById('planet-canvas').hidden = true;
+                document.getElementById('mine-counter').hidden = true;
+                document.querySelector('.hud-right')?.setAttribute('hidden', '');
+                document.querySelector('.control-tray')?.setAttribute('hidden', '');
+                const reason = document.getElementById('fallback-reason');
+                if (reason) reason.textContent = 'Interactive 3D Minesweeper could not load';
                 fb.hidden = false;
             }
         });
